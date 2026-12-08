@@ -3,7 +3,7 @@ galaxy_info:
   role_name: motd
   namespace: ansible_suite
   author: Jaroslav Korner
-  description: Login MOTD with needrestart status, hostname banner and Debian EOL info
+  description: Login MOTD with restart status, pending updates, hostname banner and Debian EOL info
   license: MIT
   min_ansible_version: "2.12"
   platforms:
@@ -11,9 +11,13 @@ galaxy_info:
       versions:
         - bookworm
         - trixie
+    - name: EL
+      versions:
+        - "10"
   galaxy_tags:
     - motd
     - needrestart
     - debian
+    - rhel
 
 dependencies: []

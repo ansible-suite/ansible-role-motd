@@ -1,56 +1,31 @@
 # TODO
 
-## Podpora RHEL (rodina `RedHat`)
+## RHEL (rodina `RedHat`)
 
-Role zatím podporuje jen rodinu `Debian` (na ostatních systémech se přeskočí
-přes `meta: end_host`).
+Základní podpora je hotová (`tasks/RedHat.yml`): stav restartu, čekající
+aktualizace a banner se zapisují do `/etc/motd.d/`. Zbývá:
 
-### Jak se MOTD vypisuje
+### EOL informace
 
-- `/etc/update-motd.d/` je specifické pro Debian. RHEL `pam_motd` čte jen
-  statické soubory z `/etc/motd.d/`, `/run/motd.d/` a `/usr/lib/motd.d/`.
-- Cache soubory jsou už statický text, takže cache skript na RHEL zapíše výstup
-  přímo do `/etc/motd.d/NN-nazev`. Obalovací skripty `98-updates` a
-  `99-needrestart` se na RHEL nenasazují.
-- Banner a EOL se na RHEL vygenerují při nasazení, nebo stejným cache skriptem.
-- Kontrola OS: `ansible_facts['os_family'] in ['Debian', 'RedHat']`.
+Na RHEL neexistuje ekvivalent `distro-info-data`. Návrh: proměnná
+`motd_eol_dates` (mapa verze → datum konce podpory v `defaults`), ze které se
+při nasazení vygeneruje `/etc/motd.d/10-eol`. Do té doby se EOL na RHEL
+nezobrazuje a `motd_eol_enabled` se tam ignoruje.
 
-### Co je potřeba nahradit
+### Obnovení cache po transakci dnf
 
-| Funkce | Debian | RHEL |
-| --- | --- | --- |
-| Balíčky | `apt` | `ansible.builtin.package` (nebo `dnf`) |
-| needrestart | `needrestart -r l` | `needs-restarting -r` a `-s` (balíček `dnf-utils`) |
-| Čekající aktualizace | `apt-get -s dist-upgrade` | `dnf -q check-update --cacheonly` a `dnf updateinfo list security --cacheonly` |
-| Hook po změně balíčků | apt hook | systemd timer nebo `python3-dnf-plugin-post-transaction-actions` |
-| EOL | `distro-info-data` | žádný ekvivalent (viz níže) |
-| figlet | základní repozitáře | až z EPEL |
+Na Debianu obnovuje cache aktualizací apt hook hned po `apt update` a dpkg. Na
+RHEL se cache obnovuje jen cronem (`motd_updates_cron_minute`), takže po
+`dnf upgrade` může MOTD až 30 minut ukazovat staré číslo. Možnosti:
 
-### K rozhodnutí
+- `python3-dnf-plugin-post-transaction-actions` s akcí, která spustí
+  `updates-cache` a `needrestart-cache` (ověřit, že se příkaz nespustí jednou
+  za každý balíček),
+- systemd path unit nad `/var/lib/dnf/history.sqlite`.
 
-- **EOL na RHEL**: neexistuje ekvivalent `distro-info`. Buď proměnná
-  `motd_eol_dates` (mapa verze → datum konce podpory v `defaults`), nebo EOL na
-  RHEL vypnout.
-- **figlet**: dostupný jen z EPEL. Na RHEL výchozí `motd_banner_enabled: false`,
-  nebo banner přeskočit, když balíček chybí.
-- **Cron**: sjednotit na systemd timer pro obě rodiny (není potřeba `cronie`),
-  alternativně nainstalovat `cronie` na RHEL.
+### Testy
 
-### Struktura role
-
-- `vars/Debian.yml` a `vars/RedHat.yml` (názvy balíčků, cesty `motd_dir`,
-  příkazy), načítané přes `include_vars` s `with_first_found`.
-- `tasks/main.yml` zůstane společné jádro (kontrola OS, načtení vars, vstup do
-  `tasks/{{ ansible_facts['os_family'] }}.yml`).
-- Šablony `needrestart-cache.sh.j2` a `updates-cache.sh.j2` s větvemi pro
-  Debian a RHEL, případně dvě varianty souborů.
-- SELinux: ověřit `restorecon` pro `/etc/motd.d`; skripty v `/usr/local/sbin` a
-  cache v `/var/cache` by neměly vadit.
-
-### Pořadí práce
-
-1. Rozdělit roli na společnou část a Debian část beze změny chování
-   (`vars/Debian.yml`).
-2. Přidat RedHat větev: `needs-restarting`, dnf updates, `motd.d`, timer.
-3. Otestovat v kontejneru (např. Rocky 9) v `--check`, potom ostře. Lobsang je
-   Debian, takže ho RHEL změny nesmí ovlivnit.
+- Ověřit výstup `98-updates` a `99-needrestart` na RHEL ve stavu, kdy čekají
+  aktualizace a je potřeba restart (zatím testováno jen na čistém stroji).
+- RHEL 9 (`yum-utils`, `needs-restarting` a formát výstupu dnf by měly být
+  stejné).

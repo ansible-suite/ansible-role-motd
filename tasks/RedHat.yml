@@ -1,0 +1,181 @@
+---
+# RHEL pam_motd prints only static files from motd.d, so instead of the
+# update-motd.d wrappers used on Debian the cache scripts write there directly.
+
+- name: Install needs-restarting
+  ansible.builtin.dnf:
+    name: "{{ motd_redhat_needrestart_package }}"
+    state: present
+
+- name: Ensure motd.d directory exists
+  ansible.builtin.file:
+    path: "{{ motd_redhat_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# ------------------------------
+# Banner
+# ------------------------------
+
+# figlet is only in EPEL; when it cannot be installed on the target, the banner
+# is rendered on the controller instead (see below)
+- name: Install figlet (EPEL)
+  ansible.builtin.dnf:
+    name: figlet
+    state: present
+  register: motd_figlet_install
+  failed_when: false
+  when: motd_banner_enabled | bool
+
+# The banner is static text, so render it once at deploy time
+- name: Render MOTD banner on the target
+  ansible.builtin.command:
+    argv:
+      - figlet
+      - -f
+      - "{{ motd_banner_font }}"
+      - "{{ ansible_facts['hostname'] }}"
+  register: motd_banner_render_target
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: motd_banner_enabled | bool
+
+- name: Render MOTD banner on the controller (figlet missing on the target)
+  ansible.builtin.command:
+    argv:
+      - figlet
+      - -f
+      - "{{ motd_banner_font }}"
+      - "{{ ansible_facts['hostname'] }}"
+  register: motd_banner_render_controller
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  delegate_to: localhost
+  become: false
+  when:
+    - motd_banner_enabled | bool
+    - motd_banner_render_target.rc | default(1) != 0
+
+- name: Pick the rendered MOTD banner
+  ansible.builtin.set_fact:
+    motd_banner_text: >-
+      {{ motd_banner_render_target.stdout
+         if motd_banner_render_target.rc | default(1) == 0
+         else motd_banner_render_controller.stdout
+         if motd_banner_render_controller.rc | default(1) == 0
+         else '' }}
+  when: motd_banner_enabled | bool
+
+- name: Warn when the MOTD banner cannot be rendered
+  ansible.builtin.debug:
+    msg: >-
+      Skipping the MOTD banner, figlet failed on the target
+      ({{ motd_banner_render_target.stderr | default('') or motd_banner_render_target.msg | default('') }};
+      is EPEL enabled?) and on the controller
+      ({{ motd_banner_render_controller.stderr | default('') or motd_banner_render_controller.msg | default('') }}).
+  when:
+    - motd_banner_enabled | bool
+    - motd_banner_text | length == 0
+
+- name: Deploy MOTD banner
+  ansible.builtin.copy:
+    dest: "{{ motd_redhat_dir }}/05-banner"
+    content: "{{ motd_banner_text }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - motd_banner_enabled | bool
+    - motd_banner_text | length > 0
+
+- name: Remove MOTD banner when disabled
+  ansible.builtin.file:
+    path: "{{ motd_redhat_dir }}/05-banner"
+    state: absent
+  when: not (motd_banner_enabled | bool)
+
+# ------------------------------
+# Restart status (needs-restarting)
+# ------------------------------
+
+- name: Deploy needrestart cache script
+  ansible.builtin.template:
+    src: redhat-needrestart-cache.sh.j2
+    dest: "{{ motd_needrestart_cache_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Refresh needrestart cache
+
+- name: Schedule periodic cache refresh
+  ansible.builtin.cron:
+    name: needrestart motd cache
+    cron_file: needrestart-motd
+    user: root
+    minute: "{{ motd_needrestart_cron_minute }}"
+    job: "{{ motd_needrestart_cache_script }}"
+
+- name: Schedule cache refresh at boot
+  ansible.builtin.cron:
+    name: needrestart motd cache at boot
+    cron_file: needrestart-motd
+    user: root
+    special_time: reboot
+    job: "{{ motd_needrestart_cache_script }}"
+
+- name: Create cache if missing
+  ansible.builtin.command: "{{ motd_needrestart_cache_script }}"
+  args:
+    creates: "{{ motd_redhat_dir }}/99-needrestart"
+
+# ------------------------------
+# Pending package updates
+# ------------------------------
+
+- name: Deploy updates cache script
+  ansible.builtin.template:
+    src: redhat-updates-cache.sh.j2
+    dest: "{{ motd_updates_cache_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Refresh updates cache
+  when: motd_updates_enabled | bool
+
+- name: Schedule periodic updates cache refresh
+  ansible.builtin.cron:
+    name: updates motd cache
+    cron_file: updates-motd
+    user: root
+    minute: "{{ motd_updates_cron_minute }}"
+    job: "{{ motd_updates_cache_script }}"
+  when: motd_updates_enabled | bool
+
+- name: Schedule updates cache refresh at boot
+  ansible.builtin.cron:
+    name: updates motd cache at boot
+    cron_file: updates-motd
+    user: root
+    special_time: reboot
+    job: "{{ motd_updates_cache_script }}"
+  when: motd_updates_enabled | bool
+
+- name: Create updates cache if missing
+  ansible.builtin.command: "{{ motd_updates_cache_script }}"
+  args:
+    creates: "{{ motd_redhat_dir }}/98-updates"
+  when: motd_updates_enabled | bool
+
+- name: Remove updates MOTD files when disabled
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ motd_redhat_dir }}/98-updates"
+    - /etc/cron.d/updates-motd
+    - "{{ motd_updates_cache_script }}"
+  when: not (motd_updates_enabled | bool)

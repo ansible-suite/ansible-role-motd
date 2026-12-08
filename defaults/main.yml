@@ -14,12 +14,14 @@
 
 #### motd_needrestart_cache_file [[[
 # **String**. File with the cached output of needrestart shown in the login MOTD.
+# Debian only, on RHEL the output is written to `/etc/motd.d/99-needrestart`.
 # Default value:
 motd_needrestart_cache_file: /var/cache/needrestart.motd
 # ]]]
 
 #### motd_needrestart_cache_script [[[
-# **String**. Script that refreshes the needrestart cache.
+# **String**. Script that refreshes the needrestart cache (`needs-restarting`
+# on RHEL).
 # Default value:
 motd_needrestart_cache_script: /usr/local/sbin/needrestart-cache
 # ]]]
@@ -34,7 +36,9 @@ motd_needrestart_cron_minute: "*/30"
 ### Banner [[[
 
 #### motd_banner_enabled [[[
-# **Boolean**. Figlet banner with the hostname at the top of the MOTD.
+# **Boolean**. Figlet banner with the hostname at the top of the MOTD. On RHEL
+# figlet comes from EPEL; when it cannot be installed, the banner is rendered
+# with figlet on the controller, or skipped when it is missing there too.
 # Default value:
 motd_banner_enabled: true
 # ]]]
@@ -51,7 +55,7 @@ motd_banner_font: small
 
 #### motd_eol_enabled [[[
 # **Boolean**. Show end of support information (EOL/LTS/ELTS) for the installed
-# Debian release.
+# Debian release. Not supported on RHEL yet.
 # Default value:
 motd_eol_enabled: true
 # ]]]
@@ -61,13 +65,14 @@ motd_eol_enabled: true
 
 #### motd_updates_enabled [[[
 # **Boolean**. Show the number of pending package updates in the MOTD (counted from
-# the existing apt cache, the role never runs `apt update` itself).
+# the existing apt/dnf cache, the role never refreshes package metadata itself).
 # Default value:
 motd_updates_enabled: true
 # ]]]
 
 #### motd_updates_cache_file [[[
-# **String**. File with the cached updates summary shown in the MOTD.
+# **String**. File with the cached updates summary shown in the MOTD. Debian
+# only, on RHEL the summary is written to `/etc/motd.d/98-updates`.
 # Default value:
 motd_updates_cache_file: /var/cache/updates.motd
 # ]]]

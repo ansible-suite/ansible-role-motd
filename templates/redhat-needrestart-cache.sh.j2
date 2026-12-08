@@ -1,0 +1,24 @@
+#!/bin/sh
+# Managed by Ansible - motd-needrestart
+# Writes the restart status straight into motd.d (pam_motd only prints files).
+export LC_ALL=C.UTF-8
+out="{{ motd_redhat_dir }}/99-needrestart"
+tmp="{{ motd_redhat_dir }}/.99-needrestart.tmp"
+
+# needs-restarting -r exits 1 when a reboot is required, 0 when it is not
+/usr/bin/needs-restarting -r >/dev/null 2>&1
+reboot_rc=$?
+
+# Keep only unit names; plugins (e.g. subscription-manager) print to stdout too
+services=$(/usr/bin/needs-restarting -s 2>/dev/null | grep '\.service$')
+
+{
+  if [ "$reboot_rc" -eq 1 ]; then
+    echo "*** System restart required (kernel or core libraries updated) ***"
+  fi
+  if [ -n "$services" ]; then
+    echo "Services to be restarted:"
+    printf '%s\n' "$services" | sed 's/^/  /'
+  fi
+} > "$tmp"
+mv "$tmp" "$out"

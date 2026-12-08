@@ -1,0 +1,27 @@
+---
+# .. vim: foldmarker=[[[,]]]:foldmethod=marker
+
+# .. Syntax [[[
+# .. This file is used by a script (bin/yaml2md.sh) to generate the README.md file.
+# .. Any line starting with "# .." will be ignored by the script.
+# .. Some other patterns will also be ignored ("---", "# \]\]\]",…).
+# .. If you don't know how to manage it, simply duplicate an existing variable block.
+# .. ]]]
+
+## Internal variables
+
+### RHEL paths and packages [[[
+
+#### motd_redhat_dir [[[
+# **String**. Directory read by `pam_motd` on RHEL. It only prints static files,
+# so the RHEL cache scripts write their output straight into it.
+# Default value:
+motd_redhat_dir: /etc/motd.d
+# ]]]
+
+#### motd_redhat_needrestart_package [[[
+# **String**. Package providing `/usr/bin/needs-restarting` on RHEL.
+# Default value:
+motd_redhat_needrestart_package: yum-utils
+# ]]]
+### ]]]
